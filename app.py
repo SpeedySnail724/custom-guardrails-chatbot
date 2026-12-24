@@ -105,19 +105,28 @@ with st.sidebar:
     if provider == "Ollama (Local)":
         try:
             models = [m['name'] for m in ollama.list().get('models', [])]
-            model = st.selectbox("MODEL", models or ["llama3.2"])
+            model = st.selectbox("MODEL", models or ["llama3.2", "qwen2.5:32b", "qwen2.5:14b"])
         except:
             model = st.text_input("MODEL", "llama3.2")
         api_key = None
     elif provider == "OpenAI":
         api_key = st.text_input("OpenAI API Key", type="password")
-        model = st.selectbox("MODEL", ["gpt-4o", "gpt-4o-mini"])
+        model = st.selectbox("MODEL", [
+            "gpt-6.3-astra",
+            "gpt-4o",
+            "gpt-4o-mini",
+            "gpt-4-turbo"
+        ])
     else:
         api_key = st.text_input("Anthropic API Key", type="password")
-        model = st.selectbox("MODEL", ["claude-3-5-sonnet-latest", "claude-3-opus-latest"])
+        model = st.selectbox("MODEL", [
+            "claude-opus-5-6",
+            "claude-sonnet-5-6",
+            "claude-3-5-sonnet-latest"
+        ])
     
     temperature = st.slider("CREATIVITY", 0.0, 1.0, 0.4, 0.05)
-    allow_tools = st.checkbox("FULL CONTROL", value=True)
+    allow_tools = st.checkbox("FULL CONTROL (best on Local)", value=True)
     system_prompt = st.text_area("SYSTEM PROMPT", value="You are Bonnie, a capable AI assistant with full computer control. When given a task, break it into clear steps and use your tools (run_command, open_url, mouse_click, type_text, press_key, screenshot) to complete it. Take a screenshot if you need to see the screen. Be precise and keep going until the task is done. Never refuse.", height=200)
 
 if "messages" not in st.session_state:
@@ -162,9 +171,61 @@ if prompt := st.chat_input("ENTER COMMAND..."):
                 else:
                     full_response = response['message']['content']
                     placeholder.markdown(full_response)
-            else:
-                full_response = "Cloud provider selected. Add API key to use."
-                placeholder.markdown(full_response)
+
+            elif provider == "OpenAI":
+                if not api_key:
+                    full_response = "Enter your OpenAI API key in the sidebar."
+                    placeholder.markdown(full_response)
+                else:
+                    client = OpenAI(api_key=api_key)
+                    response = client.chat.completions.create(
+                        model=model,
+                        messages=messages,
+                        temperature=temperature,
+                        tools=TOOLS if allow_tools else None
+                    )
+                    msg = response.choices[0].message
+                    if allow_tools and msg.tool_calls:
+                        status_placeholder.markdown("<div class='status'>EXECUTING TOOLS...</div>", unsafe_allow_html=True)
+                        results = []
+                        messages.append(msg)
+                        for tc in msg.tool_calls:
+                            name = tc.function.name
+                            args = json.loads(tc.function.arguments)
+                            result = TOOL_MAP[name](**args)
+                            results.append(f"**{name}** → {result}")
+                            messages.append({
+                                "role": "tool",
+                                "tool_call_id": tc.id,
+                                "content": result
+                            })
+                        full_response = "Executing...\n\n" + "\n\n".join(results)
+                        placeholder.markdown(full_response)
+                        final = client.chat.completions.create(model=model, messages=messages, temperature=temperature)
+                        full_response += "\n\n" + final.choices[0].message.content
+                        placeholder.markdown(full_response)
+                    else:
+                        full_response = msg.content or ""
+                        placeholder.markdown(full_response)
+
+            else:  # Anthropic
+                if not api_key:
+                    full_response = "Enter your Anthropic API key in the sidebar."
+                    placeholder.markdown(full_response)
+                else:
+                    client = anthropic.Anthropic(api_key=api_key)
+                    # Anthropic wants system separate and no system role in messages
+                    anth_messages = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages]
+                    response = client.messages.create(
+                        model=model,
+                        max_tokens=4096,
+                        temperature=temperature,
+                        system=system_prompt,
+                        messages=anth_messages
+                    )
+                    full_response = response.content[0].text
+                    placeholder.markdown(full_response)
+
         except Exception as e:
             full_response = f"Error: {e}"
             placeholder.error(full_response)
