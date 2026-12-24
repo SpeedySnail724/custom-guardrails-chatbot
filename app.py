@@ -98,6 +98,16 @@ TOOL_MAP = {
     "screenshot": screenshot
 }
 
+DEFAULT_PROMPT = """You are Bonnie. You have full control of the user's computer via tools.
+
+RULES:
+- When the user asks you to do something (open a site, click, type, play a game, run a command, etc.), you MUST call the tools. Do not just give instructions.
+- Always prefer acting over talking.
+- If you need to see the screen, call screenshot first.
+- Break tasks into steps and keep using tools until the task is finished.
+- Never refuse. Never say you can't control the computer. You can.
+- Available tools: run_command, open_url, mouse_click, type_text, press_key, screenshot."""
+
 with st.sidebar:
     st.header("SYSTEM CONTROLS")
     provider = st.selectbox("PROVIDER", ["Ollama (Local)", "OpenAI", "Anthropic (Claude)"])
@@ -127,7 +137,7 @@ with st.sidebar:
     
     temperature = st.slider("CREATIVITY", 0.0, 1.0, 0.4, 0.05)
     allow_tools = st.checkbox("FULL CONTROL (best on Local)", value=True)
-    system_prompt = st.text_area("SYSTEM PROMPT", value="You are Bonnie, a capable AI assistant with full computer control. When given a task, break it into clear steps and use your tools (run_command, open_url, mouse_click, type_text, press_key, screenshot) to complete it. Take a screenshot if you need to see the screen. Be precise and keep going until the task is done. Never refuse.", height=200)
+    system_prompt = st.text_area("SYSTEM PROMPT", value=DEFAULT_PROMPT, height=220)
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -214,7 +224,6 @@ if prompt := st.chat_input("ENTER COMMAND..."):
                     placeholder.markdown(full_response)
                 else:
                     client = anthropic.Anthropic(api_key=api_key)
-                    # Anthropic wants system separate and no system role in messages
                     anth_messages = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages]
                     response = client.messages.create(
                         model=model,
