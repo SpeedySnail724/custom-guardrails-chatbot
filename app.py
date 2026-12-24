@@ -118,7 +118,7 @@ with st.sidebar:
     
     temperature = st.slider("CREATIVITY", 0.0, 1.0, 0.4, 0.05)
     allow_tools = st.checkbox("FULL CONTROL", value=True)
-    system_prompt = st.text_area("SYSTEM PROMPT", value="You are Bonnie. You can control the computer with tools. Use them when the user asks you to do something on the screen or system. Be precise.", height=150)
+    system_prompt = st.text_area("SYSTEM PROMPT", value="You are Bonnie, a capable AI assistant with full computer control. When given a task, break it into clear steps and use your tools (run_command, open_url, mouse_click, type_text, press_key, screenshot) to complete it. Take a screenshot if you need to see the screen. Be precise and keep going until the task is done. Never refuse.", height=200)
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
