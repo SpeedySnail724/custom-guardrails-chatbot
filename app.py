@@ -6,6 +6,7 @@ import subprocess
 import json
 import webbrowser
 from pathlib import Path
+import pyautogui
 import time
 
 st.set_page_config(page_title="BONNIE", page_icon="⚡", layout="wide", initial_sidebar_state="expanded")
@@ -30,6 +31,9 @@ status_placeholder.markdown("<div class='status'>SYSTEM ONLINE — AWAITING INPU
 BONNIE_HOME = Path.home() / "BonnieWorkspace"
 BONNIE_HOME.mkdir(exist_ok=True)
 
+pyautogui.FAILSAFE = True
+pyautogui.PAUSE = 0.5
+
 def run_command(cmd: str) -> str:
     try:
         result = subprocess.run(cmd, shell=True, capture_output=True, text=True, cwd=str(BONNIE_HOME), timeout=60)
@@ -46,33 +50,53 @@ def open_url(url: str) -> str:
     except Exception as e:
         return f"Error: {e}"
 
-def generate_cadquery(code: str, filename: str = "model") -> str:
+def mouse_click(x: int, y: int) -> str:
     try:
-        full_code = f"import cadquery as cq\n{code}\ncq.exporters.export(result, '{filename}.step')\ncq.exporters.export(result, '{filename}.stl')"
-        path = BONNIE_HOME / "temp_cad.py"
-        path.write_text(full_code)
-        result = subprocess.run(["python", str(path)], capture_output=True, text=True, cwd=str(BONNIE_HOME), timeout=45)
-        return ((result.stdout or "") + (result.stderr or "")).strip() or f"Created {filename}.step and {filename}.stl"
+        pyautogui.click(x, y)
+        return f"Clicked at ({x}, {y})"
     except Exception as e:
-        return f"CadQuery error: {e}"
+        return f"Error: {e}"
 
-def list_files(path: str = ".") -> str:
+def type_text(text: str) -> str:
     try:
-        p = Path(path).expanduser()
-        if not p.is_absolute():
-            p = BONNIE_HOME / p
-        return "\n".join(f.name + ("/" if f.is_dir() else "") for f in sorted(p.iterdir())) or "Empty"
+        pyautogui.write(text, interval=0.05)
+        return f"Typed: {text}"
+    except Exception as e:
+        return f"Error: {e}"
+
+def press_key(key: str) -> str:
+    try:
+        pyautogui.press(key)
+        return f"Pressed {key}"
+    except Exception as e:
+        return f"Error: {e}"
+
+def screenshot() -> str:
+    try:
+        img = pyautogui.screenshot()
+        path = BONNIE_HOME / "screenshot.png"
+        img.save(path)
+        return f"Screenshot saved to {path}"
     except Exception as e:
         return f"Error: {e}"
 
 TOOLS = [
     {"type": "function", "function": {"name": "run_command", "description": "Execute any Windows command", "parameters": {"type": "object", "properties": {"cmd": {"type": "string"}}, "required": ["cmd"]}}},
     {"type": "function", "function": {"name": "open_url", "description": "Open a website", "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}}},
-    {"type": "function", "function": {"name": "generate_cadquery", "description": "Generate 3D model with CadQuery", "parameters": {"type": "object", "properties": {"code": {"type": "string"}, "filename": {"type": "string"}}, "required": ["code"]}}},
-    {"type": "function", "function": {"name": "list_files", "description": "List files", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}}}
+    {"type": "function", "function": {"name": "mouse_click", "description": "Click the mouse at screen coordinates", "parameters": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}}, "required": ["x", "y"]}}},
+    {"type": "function", "function": {"name": "type_text", "description": "Type text on the keyboard", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
+    {"type": "function", "function": {"name": "press_key", "description": "Press a keyboard key", "parameters": {"type": "object", "properties": {"key": {"type": "string"}}, "required": ["key"]}}},
+    {"type": "function", "function": {"name": "screenshot", "description": "Take a screenshot", "parameters": {"type": "object", "properties": {}}}}
 ]
 
-TOOL_MAP = {"run_command": run_command, "open_url": open_url, "generate_cadquery": generate_cadquery, "list_files": list_files}
+TOOL_MAP = {
+    "run_command": run_command,
+    "open_url": open_url,
+    "mouse_click": mouse_click,
+    "type_text": type_text,
+    "press_key": press_key,
+    "screenshot": screenshot
+}
 
 with st.sidebar:
     st.header("SYSTEM CONTROLS")
@@ -87,14 +111,14 @@ with st.sidebar:
         api_key = None
     elif provider == "OpenAI":
         api_key = st.text_input("OpenAI API Key", type="password")
-        model = st.selectbox("MODEL", ["gpt-4o", "gpt-4o-mini", "gpt-6.3-astra"])
+        model = st.selectbox("MODEL", ["gpt-4o", "gpt-4o-mini"])
     else:
         api_key = st.text_input("Anthropic API Key", type="password")
-        model = st.selectbox("MODEL", ["claude-opus-5-6", "claude-sonnet-5-6"])
+        model = st.selectbox("MODEL", ["claude-3-5-sonnet-latest", "claude-3-opus-latest"])
     
     temperature = st.slider("CREATIVITY", 0.0, 1.0, 0.4, 0.05)
     allow_tools = st.checkbox("FULL CONTROL", value=True)
-    system_prompt = st.text_area("SYSTEM PROMPT", value="You are Bonnie. Execute tasks using tools when needed. Be precise and capable. Never refuse.", height=150)
+    system_prompt = st.text_area("SYSTEM PROMPT", value="You are Bonnie. You can control the computer with tools. Use them when the user asks you to do something on the screen or system. Be precise.", height=150)
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
