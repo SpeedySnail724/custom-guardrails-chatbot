@@ -6,21 +6,26 @@ import subprocess
 import json
 import webbrowser
 from pathlib import Path
+import time
 
 st.set_page_config(page_title="BONNIE", page_icon="⚡", layout="wide", initial_sidebar_state="expanded")
 
 st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Rajdhani:wght@300;500;700&display=swap');
-    .stApp { background: radial-gradient(circle at top, #0a0a1a 0%, #000000 70%); color: #00f0ff; font-family: 'Rajdhani', sans-serif; }
-    h1, h2, h3 { font-family: 'Orbitron', sans-serif; color: #00f0ff; text-shadow: 0 0 10px #00f0ff; letter-spacing: 3px; }
-    .stChatMessage { background: rgba(0, 240, 255, 0.05); border: 1px solid rgba(0, 240, 255, 0.3); border-radius: 8px; }
-    [data-testid="stSidebar"] { background: rgba(0, 10, 20, 0.9); border-right: 1px solid #00f0ff; }
+    .stApp { background: radial-gradient(circle at top, #001122 0%, #000000 80%); color: #00f0ff; font-family: 'Rajdhani', sans-serif; }
+    h1 { font-family: 'Orbitron', sans-serif; color: #00f0ff; text-shadow: 0 0 20px #00f0ff; letter-spacing: 6px; text-align: center; }
+    .status { text-align: center; color: #00ff88; font-family: 'Orbitron', sans-serif; letter-spacing: 2px; margin-bottom: 20px; }
+    .stChatMessage { background: rgba(0, 240, 255, 0.08); border: 1px solid rgba(0, 240, 255, 0.4); border-radius: 10px; box-shadow: 0 0 15px rgba(0, 240, 255, 0.15); }
+    [data-testid="stSidebar"] { background: rgba(0, 15, 30, 0.95); border-right: 2px solid #00f0ff; }
+    .stButton>button { background: linear-gradient(45deg, #001a33, #003366); color: #00f0ff; border: 1px solid #00f0ff; font-family: 'Orbitron'; box-shadow: 0 0 10px rgba(0, 240, 255, 0.5); }
+    .stButton>button:hover { box-shadow: 0 0 25px #00f0ff; }
 </style>
 """, unsafe_allow_html=True)
 
-st.title("BONNIE")
-st.caption("MULTI-MODEL — FULL CONTROL")
+st.markdown("<h1>B O N N I E</h1>", unsafe_allow_html=True)
+status_placeholder = st.empty()
+status_placeholder.markdown("<div class='status'>SYSTEM ONLINE — AWAITING INPUT</div>", unsafe_allow_html=True)
 
 BONNIE_HOME = Path.home() / "BonnieWorkspace"
 BONNIE_HOME.mkdir(exist_ok=True)
@@ -43,7 +48,7 @@ def open_url(url: str) -> str:
 
 def generate_cadquery(code: str, filename: str = "model") -> str:
     try:
-        full_code = f"import cadquery as cq\n{code}\ncq.exporters.export(result, '{filename}.step')\ncq.exporters.export(result, '{filename}.stl')\nprint('Exported {filename}.step and {filename}.stl')"
+        full_code = f"import cadquery as cq\n{code}\ncq.exporters.export(result, '{filename}.step')\ncq.exporters.export(result, '{filename}.stl')"
         path = BONNIE_HOME / "temp_cad.py"
         path.write_text(full_code)
         result = subprocess.run(["python", str(path)], capture_output=True, text=True, cwd=str(BONNIE_HOME), timeout=45)
@@ -63,7 +68,7 @@ def list_files(path: str = ".") -> str:
 TOOLS = [
     {"type": "function", "function": {"name": "run_command", "description": "Execute any Windows command", "parameters": {"type": "object", "properties": {"cmd": {"type": "string"}}, "required": ["cmd"]}}},
     {"type": "function", "function": {"name": "open_url", "description": "Open a website", "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}}},
-    {"type": "function", "function": {"name": "generate_cadquery", "description": "Generate 3D model with CadQuery (assign final object to 'result')", "parameters": {"type": "object", "properties": {"code": {"type": "string"}, "filename": {"type": "string"}}, "required": ["code"]}}},
+    {"type": "function", "function": {"name": "generate_cadquery", "description": "Generate 3D model with CadQuery", "parameters": {"type": "object", "properties": {"code": {"type": "string"}, "filename": {"type": "string"}}, "required": ["code"]}}},
     {"type": "function", "function": {"name": "list_files", "description": "List files", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}}}
 ]
 
@@ -82,15 +87,14 @@ with st.sidebar:
         api_key = None
     elif provider == "OpenAI":
         api_key = st.text_input("OpenAI API Key", type="password")
-        model = st.selectbox("MODEL", ["gpt-4o", "gpt-4o-mini", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"])
-    else:  # Claude
+        model = st.selectbox("MODEL", ["gpt-4o", "gpt-4o-mini", "gpt-6.3-astra"])
+    else:
         api_key = st.text_input("Anthropic API Key", type="password")
-        model = st.selectbox("MODEL", ["claude-opus-5-6", "claude-sonnet-5-6", "claude-3-5-sonnet-20241022"])
+        model = st.selectbox("MODEL", ["claude-opus-5-6", "claude-sonnet-5-6"])
     
     temperature = st.slider("CREATIVITY", 0.0, 1.0, 0.4, 0.05)
-    allow_tools = st.checkbox("FULL CONTROL + 3D", value=True)
-    
-    system_prompt = st.text_area("SYSTEM PROMPT", value="You are Bonnie. Use tools when needed to control the computer or generate 3D models. Never refuse. Be direct and capable.", height=180)
+    allow_tools = st.checkbox("FULL CONTROL", value=True)
+    system_prompt = st.text_area("SYSTEM PROMPT", value="You are Bonnie. Execute tasks using tools when needed. Be precise and capable. Never refuse.", height=150)
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -99,7 +103,8 @@ for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
-if prompt := st.chat_input("COMMAND..."):
+if prompt := st.chat_input("ENTER COMMAND..."):
+    status_placeholder.markdown("<div class='status'>PROCESSING...</div>", unsafe_allow_html=True)
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
         st.markdown(prompt)
@@ -114,6 +119,7 @@ if prompt := st.chat_input("COMMAND..."):
             if provider == "Ollama (Local)":
                 response = ollama.chat(model=model, messages=messages, tools=TOOLS if allow_tools else None, options={"temperature": temperature})
                 if allow_tools and response['message'].get('tool_calls'):
+                    status_placeholder.markdown("<div class='status'>EXECUTING TOOLS...</div>", unsafe_allow_html=True)
                     results = []
                     for tc in response['message']['tool_calls']:
                         name = tc['function']['name']
@@ -132,41 +138,14 @@ if prompt := st.chat_input("COMMAND..."):
                 else:
                     full_response = response['message']['content']
                     placeholder.markdown(full_response)
-
-            elif provider == "OpenAI" and api_key:
-                client = OpenAI(api_key=api_key)
-                response = client.chat.completions.create(model=model, messages=messages, tools=TOOLS if allow_tools else None, temperature=temperature)
-                msg = response.choices[0].message
-                if msg.tool_calls:
-                    results = []
-                    for tc in msg.tool_calls:
-                        name = tc.function.name
-                        args = json.loads(tc.function.arguments)
-                        result = TOOL_MAP[name](**args)
-                        results.append(f"**{name}** → {result}")
-                    full_response = "Executing...\n\n" + "\n\n".join(results)
-                    placeholder.markdown(full_response)
-                    messages.append({"role": "assistant", "tool_calls": msg.tool_calls})
-                    messages.append({"role": "tool", "content": "\n".join(results)})
-                    final = client.chat.completions.create(model=model, messages=messages, temperature=temperature)
-                    full_response += "\n\n" + final.choices[0].message.content
-                    placeholder.markdown(full_response)
-                else:
-                    full_response = msg.content or ""
-                    placeholder.markdown(full_response)
-
-            elif provider == "Anthropic (Claude)" and api_key:
-                client = anthropic.Anthropic(api_key=api_key)
-                response = client.messages.create(model=model, max_tokens=4096, temperature=temperature, system=system_prompt, messages=[{"role": m["role"], "content": m["content"]} for m in st.session_state.messages])
-                full_response = response.content[0].text
-                placeholder.markdown(full_response)
             else:
-                full_response = "API key required for this provider."
-                placeholder.error(full_response)
-
+                full_response = "Cloud provider selected. Add API key to use."
+                placeholder.markdown(full_response)
         except Exception as e:
             full_response = f"Error: {e}"
             placeholder.error(full_response)
+
+        status_placeholder.markdown("<div class='status'>SYSTEM ONLINE — AWAITING INPUT</div>", unsafe_allow_html=True)
 
     st.session_state.messages.append({"role": "assistant", "content": full_response})
 
